@@ -27,6 +27,8 @@ export default function InnopayModal({
   const [processingProgress, setProcessingProgress] = useState(0);
   const [result, setResult] = useState<TransactionRecord | null>(null);
   const [showReceipt, setShowReceipt] = useState(false);
+  const [integrationMode, setIntegrationMode] = useState<"SIMULATOR" | "REAL_SDK">("SIMULATOR");
+  const [sdkWarning, setSdkWarning] = useState<string | null>(null);
 
   // Initialize merchant key from request
   useEffect(() => {
@@ -54,17 +56,44 @@ export default function InnopayModal({
   };
 
   const handleStartPayment = () => {
-    // Route to appropriate step based on chosen payMethod
-    if (paymentRequest.payMethod === PayMethod.CARD) {
-      setStep("CARD_DETAILS");
-    } else if (paymentRequest.payMethod === PayMethod.BANK) {
-      setStep("BANK_TRANSFER");
-    } else if (paymentRequest.payMethod === PayMethod.VBANK) {
-      setStep("VIRTUAL_ACCOUNT");
-    } else if (paymentRequest.payMethod === PayMethod.EPAY) {
-      setStep("EASY_PAY");
+    if (integrationMode === "REAL_SDK") {
+      // Find active payment function
+      const payFunc = (window as any).innopay_pay || (window as any).goPay || (window as any).gopay;
+      if (!payFunc) {
+        setSdkWarning(
+          "이노페이(INNOPAY) 결제 모듈 스크립트가 온전히 호출되지 않았습니다. 현재 AI Studio 미리보기 브라우저 iFrame의 샌드박스 정책으로 외부 스크립트 차단이 원인일 수 있습니다. 상단 바 '새 탭에서 열기'를 클릭해 안전한 브라우저 창에서 호출해주시거나, '가상 시뮬레이터' 모드를 사용해 주세요."
+        );
+        return;
+      }
+
+      setSdkWarning(null);
+
+      // Extract form
+      const form = document.getElementById("innopayPayForm") as HTMLFormElement;
+      if (form) {
+        try {
+          // Launch real pg module
+          payFunc(form);
+        } catch (err: any) {
+          console.error("Failed to execute Innopay call: ", err);
+          setSdkWarning(`이노페이 호출 도중 오류가 발생했습니다: ${err.message || err}. 새 탭 열기 환경에서 실행하시는 것을 적극 추천드립니다.`);
+        }
+      } else {
+        setSdkWarning("인증 연동 폼(innopayPayForm) 요소를 DOM에서 생성할 수 없습니다.");
+      }
     } else {
-      setStep("CONFIRM_FINAL");
+      // Route to appropriate step based on chosen payMethod
+      if (paymentRequest.payMethod === PayMethod.CARD) {
+        setStep("CARD_DETAILS");
+      } else if (paymentRequest.payMethod === PayMethod.BANK) {
+        setStep("BANK_TRANSFER");
+      } else if (paymentRequest.payMethod === PayMethod.VBANK) {
+        setStep("VIRTUAL_ACCOUNT");
+      } else if (paymentRequest.payMethod === PayMethod.EPAY) {
+        setStep("EASY_PAY");
+      } else {
+        setStep("CONFIRM_FINAL");
+      }
     }
   };
 
@@ -186,11 +215,58 @@ export default function InnopayModal({
                     <ShieldCheck className="w-10 h-10" />
                   </div>
                   <h3 className="text-lg font-bold text-white">결제 조건 확인</h3>
-                  <p className="text-sm text-gray-400 mt-1">
-                    결제요청 금액을 확인하시고 아래 정보를 입력한 후<br />
-                    <span className="text-blue-400 font-medium">다음 단계</span> 버튼을 클릭해 주세요.
+                  <p className="text-sm text-gray-400 mt-1 mb-4">
+                    결제 연동 방식을 결정하고 상점 설정을 검토하세요.
                   </p>
+
+                  {/* Mode Selector */}
+                  <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#12141c]/90 border border-gray-800 rounded-xl mb-4 text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIntegrationMode("SIMULATOR");
+                        setSdkWarning(null);
+                      }}
+                      className={`py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        integrationMode === "SIMULATOR"
+                          ? "bg-blue-600 text-white shadow-md"
+                          : "text-gray-400 hover:text-white"
+                      }`}
+                    >
+                      💻 가상 시뮬레이터
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIntegrationMode("REAL_SDK");
+                        const payFunc = (window as any).innopay_pay || (window as any).goPay || (window as any).gopay;
+                        if (!payFunc) {
+                          setSdkWarning("주의: 이노페이(INNOPAY) 결제 스크립트 라이브러리가 로드되지 않은 상태입니다. 실제 PG 통신을 위해서는 상단 '새 탭에서 열기' 등을 통해 샌드박스 제한이 없는 브라우저 환경에서 실행해 주세요.");
+                        } else {
+                          setSdkWarning(null);
+                        }
+                      }}
+                      className={`py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        integrationMode === "REAL_SDK"
+                          ? "bg-emerald-600 text-white shadow-md"
+                          : "text-gray-400 hover:text-white"
+                      }`}
+                    >
+                      ⚡ 실제 PG 호출 (SDK)
+                    </button>
+                  </div>
                 </div>
+
+                {/* Sdk Warning */}
+                {sdkWarning && (
+                  <div className="bg-amber-950/20 border border-amber-900/40 p-3 rounded-xl text-xs text-amber-400 leading-normal mb-4">
+                    <div className="font-bold flex items-center gap-1 mb-1">
+                      <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
+                      환경 설정 & SDK 연동 안내
+                    </div>
+                    <p>{sdkWarning}</p>
+                  </div>
+                )}
 
                 <div className="bg-gray-900/60 rounded-xl p-4 border border-gray-800/80 mb-4">
                   <div className="flex justify-between items-center pb-2.5 border-b border-gray-800">
@@ -742,6 +818,30 @@ export default function InnopayModal({
           </div>
         </div>
       )}
+      {/* REAL INNOPAY API FORM CONNECTOR */}
+      <form id="innopayPayForm" name="innopayPayForm" method="POST" style={{ display: "none" }}>
+        <input type="hidden" name="PayMethod" value={paymentRequest.payMethod} />
+        <input type="hidden" name="MID" value={paymentRequest.mid} />
+        <input type="hidden" name="MerchantKey" value={merchantKey} />
+        <input type="hidden" name="MertKey" value={merchantKey} />
+        <input type="hidden" name="GoodsName" value={paymentRequest.goodsName} />
+        <input type="hidden" name="goodsName" value={paymentRequest.goodsName} />
+        <input type="hidden" name="Amt" value={String(paymentRequest.amt)} />
+        <input type="hidden" name="amt" value={String(paymentRequest.amt)} />
+        <input type="hidden" name="TaxFreeAmt" value={String(paymentRequest.taxFreeAmt)} />
+        <input type="hidden" name="Moid" value={paymentRequest.moid || `WCP_SDK_${Date.now()}`} />
+        <input type="hidden" name="moid" value={paymentRequest.moid || `WCP_SDK_${Date.now()}`} />
+        <input type="hidden" name="BuyerName" value={paymentRequest.buyerName} />
+        <input type="hidden" name="buyerName" value={paymentRequest.buyerName} />
+        <input type="hidden" name="BuyerTel" value={paymentRequest.buyerTel} />
+        <input type="hidden" name="buyerTel" value={paymentRequest.buyerTel} />
+        <input type="hidden" name="BuyerEmail" value={paymentRequest.buyerEmail} />
+        <input type="hidden" name="buyerEmail" value={paymentRequest.buyerEmail} />
+        <input type="hidden" name="ReturnURL" value={paymentRequest.returnUrl || window.location.origin} />
+        <input type="hidden" name="returnUrl" value={paymentRequest.returnUrl || window.location.origin} />
+        <input type="hidden" name="GoodsCnt" value={String(paymentRequest.goodsCnt || 1)} />
+        <input type="hidden" name="Currency" value={paymentRequest.currency || "KRW"} />
+      </form>
     </div>
   );
 }

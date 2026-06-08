@@ -1,0 +1,6 @@
+{
+  "name": "일반 웹페이지 연동형 이노페이 결제 모달 서비스",
+  "description": "회사 내 모든 웹 페이지에서 간단한 스크립트와 링크만으로 간편하게 결제 모달창을 띄우고 처리하는 고품격 통합 이노페이(Innopay) 결제 샌드박스입니다.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
